@@ -59,15 +59,80 @@ export function titleRow(t, row) {
     .when(Boolean(row.machine), (el) => el.child(div().flex_none().text_size(10).text_color(t.dim).child(row.machine)))
     .child(div().flex_1())
     .child(div().flex_none().text_size(11).text_color(t.dim).child(row.age))
-    // Over the right end of the title, left of the age, with the row's own colour behind it.
-    .when(row.chip, (el) => el.child(
-      // The theme's selected colour may be translucent: chrome first, then it.
-      div().absolute().right(32).top(0).bottom(0).bg(t.chrome)
-        .child(h_flex().h_full().pl(10).items_center().bg(back)
-          .child(div().px(6).py(1).rounded(4).text_size(11).font_semibold()
-            .bg(row.color + "33").text_color(row.color)
-            .when(Boolean(row.font), (d) => d.font_family(row.font))
-            .child(row.project)))));
+    // The theme's selected colour may be translucent: chrome first, then it.
+    .when(row.chip, (el) => el.child(projectChip(t, { ...row, under: t.chrome, back, right: 32 })));
+}
+
+// The project chip, laid over the right end of a title (left of its age) inside a
+// `.relative()` row, with the row's own colour behind it so the title fades under.
+// c: { project, color, font, under, back, right }
+function projectChip(t, c) {
+  return div().absolute().right(c.right).top(0).bottom(0).bg(c.under)
+    .child(h_flex().h_full().pl(10).items_center().bg(c.back)
+      .child(div().px(6).py(1).rounded(4).text_size(11).font_semibold()
+        .bg(c.color + "33").text_color(c.color)
+        .when(Boolean(c.font), (d) => d.font_family(c.font))
+        .child(c.project)));
+}
+
+// Fixed heights, so the section knows its size without measuring.
+// A card: 7 + 18 + 3 + 16 + 6 + 26 + 8 padding and lines, plus its 1px border each side.
+const CARD_H = 86;
+const CARD_GAP = 7;
+const HEAD_H = 24;
+
+const severity = (t, kind) => (kind === "blocked" ? t.blocked : t.ansi2);
+
+// One hot card: the space's title and the card's age, the agent, and its status block.
+// card: { address, kind, age, title: {text, tooltip}, project, color, label, program, font, chip, onOpen, onDismiss }
+export function hotCard(t, card) {
+  const sev = severity(t, card.kind);
+  const done = card.kind === "done";
+  const pic = programIcon(card.program, 13, t.muted);
+  const line1 = h_flex().relative().h(18).flex_none().gap(6).items_center()
+    .child(div().id(`hot-t-${card.address}`).flex_1().min_w(0).truncate().font_bold().text_color(t.foreground)
+      .tooltip(card.title.tooltip)
+      .when(Boolean(card.font), (el) => el.font_family(card.font))
+      .child(card.title.text))
+    .child(div().flex_none().text_size(11).text_color(t.dim).child(card.age))
+    .when(card.chip, (el) => el.child(projectChip(t, { ...card, under: t.surface, back: t.surface, right: 28 })));
+  const line2 = h_flex().h(16).flex_none().gap(6).items_center().mt(3).mb(6).text_size(12).text_color(t.muted)
+    .when(Boolean(pic), (el) => el.child(pic))
+    .child(div().min_w(0).truncate().child(card.label));
+  const icon = done
+    ? mark(t, "done")
+    : h_flex().size(14).flex_none().items_center().justify_center().bg(sev + "40")
+      .text_size(10).font_bold().text_color(sev).child("!");
+  const block = h_flex().h(26).flex_none().gap(7).items_center().px(8).bg(sev + "26").text_size(12)
+    .child(icon)
+    .child(div().flex_1().min_w(0).font_bold().text_color(sev).child(done ? "Done" : "Blocked"))
+    .when(done, (el) => el.child(div().id(`dismiss-${card.address}`).flex_none().px(7).py(1)
+      .border(1).border_color(sev + "59").text_size(11).text_color(t.muted)
+      .cursor_pointer().hover((s) => s.bg(sev + "26").text_color(t.foreground))
+      .on_click((_e, cx) => { cx.stop_propagation(); card.onDismiss(cx); })
+      .child("Dismiss")));
+  return v_flex().id(`hot-${card.address}`).h(CARD_H).flex_none().mx(8).mb(CARD_GAP).px(9).pt(7).pb(8)
+    .bg(t.surface).border(1).border_color(sev + "59")
+    .cursor_pointer().hover((s) => s.border_color(sev + "99"))
+    .on_click((_e, cx) => card.onOpen(cx))
+    .child(line1).child(line2).child(block);
+}
+
+// NEEDS YOU · n and its cards, scrolling within `maxHeight` when given. Nothing with no cards.
+export function hotSection(t, cards, { over, maxHeight }) {
+  if (cards.length === 0) return null;
+  const heading = h_flex().h(HEAD_H).flex_none().gap(8).items_center().px(12)
+    .text_size(11).font_semibold().text_color(t.blocked)
+    .child(div().flex_none().child(`NEEDS YOU · ${cards.length}`))
+    .child(div().flex_1().h(1).bg(t.blocked + "59"));
+  // A scroll region has no height of its own (it would collapse), so the cards are
+  // drawn plainly while they fit and in a region of the capped height past that.
+  const tall = HEAD_H + cards.length * (CARD_H + CARD_GAP);
+  const list = typeof maxHeight === "number" && tall > maxHeight
+    ? v_flex().id("wl-hot").h(Math.max(0, maxHeight - HEAD_H)).min_h(0).flex_shrink(1).overflow_y_scrollbar()
+    : v_flex().flex_none();
+  return v_flex().flex_none().child(heading)
+    .child(list.children(cards.map((c) => hotCard(t, { ...c, chip: over }))));
 }
 
 // The faint continuation of the project bar, holding the agent rows.

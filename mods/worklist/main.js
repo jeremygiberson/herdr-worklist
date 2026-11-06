@@ -9,10 +9,10 @@ import {
   exec, hc, home, appHome, readTextFile, writeTextFile,
 } from "herdr";
 import { spaceTitle, projectName, projectColor, duration } from "./naming.js";
-import { initial, observe, setSort, toggle, orderSpaces, ageOf, hotCards } from "./state.js";
+import { initial, observe, setSort, toggle, orderSpaces, ageOf, hotCards, dismiss } from "./state.js";
 import { agentLabel, listAgents, subAgents } from "./agents.js";
 import { FILE, load, serialize } from "./store.js";
-import { header, titleRow, agentsBox, agentRow, subRow, moreIdle, rail } from "./ui.js";
+import { header, titleRow, agentsBox, agentRow, subRow, moreIdle, rail, hotSection } from "./ui.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -237,6 +237,31 @@ export default class Worklist extends View {
       .when(kids.length > 0, (el) => el.child(agentsBox(t, color, kids)));
   }
 
+  // The hot cards, each joined to its agent and to its space's row.
+  hot(rows, font, now) {
+    const byAddress = new Map(agents().map((a) => [a.address, a]));
+    const bySpace = new Map(rows.map((r) => [r.space.id, r]));
+    return hotCards(this.state, [...byAddress.values()]).flatMap((c) => {
+      const a = byAddress.get(c.address);
+      const r = a && bySpace.get(a.space);
+      if (!r) return [];
+      const tab = (r.space.tabs ?? []).find((x) => x.id === a.tab);
+      return [{
+        ...c,
+        age: duration(now - c.at),
+        title: r.title,
+        project: r.project,
+        color: r.color,
+        label: agentLabel(a, tab),
+        program: a.program,
+        pane: a.pane,
+        font,
+        onOpen: () => run("pane.focus", { pane: a.pane }),
+        onDismiss: (cx) => this.mutate(dismiss(this.state, c.address), cx),
+      }];
+    });
+  }
+
   render() {
     const t = theme();
     if (this.loaded && this.backfilled) {
@@ -261,9 +286,13 @@ export default class Worklist extends View {
         tooltip: r.title.text,
         onClick: () => run("space.select", { id: r.space.id }),
       }));
-      return root.child(v_flex().id("wl-rail").h(TALL).min_h(0).flex_shrink(1).overflow_y_scrollbar().child(rail(t, railRows, hotCards(this.state, agents()).length)));
+      return root.child(v_flex().id("wl-rail").h(TALL).min_h(0).flex_shrink(1).overflow_y_scrollbar().child(rail(t, railRows, this.hot(rows, font, now).length)));
     }
+    // At most 45% of the sidebar, so the space list never leaves the screen.
+    const cap = this.size ? Math.floor(0.45 * this.size.height) : undefined;
+    const hot = hotSection(t, this.hot(rows, font, now), { over: this.over, maxHeight: cap });
     return root
+      .when(Boolean(hot), (el) => el.child(hot))
       .child(header(t, {
         sort: this.state.sort,
         onSort: (cx) => this.mutate(setSort(this.state, this.state.sort === "touched" ? "created" : "touched"), cx),
