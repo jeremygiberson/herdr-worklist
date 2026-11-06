@@ -10,8 +10,20 @@ export function trimBranch(branch, prefixes = NAME_PREFIXES) {
   return parts.join("/");
 }
 
+// Separators other tools put between a repo and a branch in a space's name ("vizion · feature/x").
+const NAME_SEPARATORS = [" \u00b7 ", "\u00b7", " - ", " \u2013 "];
+
+// A name made from the branch (by the worktree mod or another tool), not typed by hand.
+export function fromBranch(name, branch) {
+  const n = (name ?? "").trim();
+  if (!branch || !n) return false;
+  const last = branch.split("/").filter(Boolean).pop();
+  return n === branch || n === last || n === trimBranch(branch) || NAME_SEPARATORS.some((sep) => n.endsWith(sep + branch));
+}
+
 export function spaceTitle(space, project) {
-  const { name, named, branch } = space;
+  const { name, branch } = space;
+  const named = space.named && !fromBranch(name, branch);
   let text = name;
   let dim = null;
   if (!named && branch) {

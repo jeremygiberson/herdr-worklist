@@ -50,3 +50,15 @@ test("duration", () => {
   assert.equal(duration(49 * 3_600_000), "2d");
   assert.equal(duration(-5), "now");
 });
+
+test("spaceTitle: a name made from the branch counts as not named", () => {
+  const b = "jeremygiberson/sc-36522/aci-short";
+  assert.deepEqual(spaceTitle({ name: "vizion \u00b7 jeremygiberson/sc-36522/aci-short", named: true, branch: b }, "vizion"), { text: "36522/aci-short", dim: null, tooltip: b });
+  assert.equal(spaceTitle({ name: b, named: true, branch: b }, "vizion").text, "36522/aci-short");
+  const d = spaceTitle({ name: "2026-11-03-155303", named: true, branch: "jeremy-giberson/2026-11-03-155303" }, "vizion");
+  assert.equal(d.text, "2026-11-03-155303");
+  assert.equal(d.tooltip, "jeremy-giberson/2026-11-03-155303");
+  assert.equal(spaceTitle({ name: "36522/aci-short", named: true, branch: b }, "vizion").text, "36522/aci-short");
+  assert.deepEqual(spaceTitle({ name: "vizion \u00b7 main", named: true, branch: "main" }, "vizion"), { text: "vizion", dim: "main", tooltip: "main" });
+  assert.equal(spaceTitle({ name: "herdr projects mod", named: true, branch: "jeremygiberson/sc-1/x" }, "vizion").text, "herdr projects mod");
+});
