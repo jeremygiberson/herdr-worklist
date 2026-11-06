@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Worklist sidebar: agreed look (2026-11-06)</title>
+<style>body{background:#0b0c0f;color:#c3c7cf;font:14px -apple-system,sans-serif;padding:24px}
+  .wrap{display:flex;gap:36px;align-items:flex-start;flex-wrap:wrap}
+  .notes{max-width:380px;font-size:14px;line-height:1.5}
+  .notes li{margin-bottom:8px}
+  .notes .mine{opacity:.8}
+  .notes b.tag{font-size:11px;border:1px solid currentColor;border-radius:4px;padding:0 4px;margin-right:4px;opacity:.7;font-weight:500}
+  .sb{width:276px;background:#111317;color:#e6e8ec;font:13px/1.35 -apple-system,"Inter","Segoe UI",sans-serif;border:1px solid #2a2e37;border-radius:10px;padding:10px 0 12px;text-align:left;overflow:hidden}
+  .sb *{box-sizing:border-box}
+  .mono{font-family:ui-monospace,"JetBrains Mono",Menlo,monospace}
+  .sec{display:flex;align-items:center;gap:8px;padding:4px 12px 6px;font-size:11px;letter-spacing:.06em;font-weight:600}
+  .sec::after{content:"";flex:1;height:1px;background:currentColor;opacity:.35}
+  .sec.need{color:#e5734f}
+  .hd{display:flex;align-items:center;gap:6px;padding:10px 12px 6px;color:#9aa0ab;font-size:11px;letter-spacing:.06em;font-weight:600}
+  .hd .sp1{flex:1}
+  .tg{font-size:11px;letter-spacing:0;font-weight:400;color:#9aa0ab;background:#22252c;border-radius:5px;padding:1px 6px;cursor:pointer}
+  /* hot cards */
+  .card{display:grid;grid-template-columns:52px 1fr;gap:8px;margin:0 8px 7px;padding:8px;background:#171a1f;border:1px solid #2a2e37;border-radius:9px;cursor:pointer}
+  .card:hover{border-color:#3a4050}
+  .card .pj{font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card .ago{font-size:11px;color:#6b7280}
+  .card .t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card .an{display:flex;gap:6px;align-items:center;color:#c3c7cf;font-size:12px;margin:3px 0 6px}
+  .card .an span.n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .blk{border-radius:7px;padding:6px 8px;font-size:12px;display:flex;gap:7px;align-items:flex-start}
+  .blk .ic{flex:none;width:14px;height:14px;border-radius:3px;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;margin-top:1px}
+  .blk .msg{flex:1;color:#c3c7cf}
+  .blk.b{background:#2a1c1a}.blk.b .ic{background:#5a2f27;color:#e5734f}.blk.b b{color:#e5734f}
+  .blk.a{background:#2a2518}.blk.a .ic{background:#57471f;color:#d6a84b}.blk.a b{color:#d6a84b}
+  .blk.d{background:#16261e}.blk.d .ic{background:none}.blk.d .ic::after{content:"";width:8px;height:8px;border-radius:50%;background:#6cc47a}.blk.d b{color:#6cc47a}
+  .dis{flex:none;font-size:11px;color:#c3c7cf;border:1px solid #33443b;border-radius:5px;padding:1px 7px;cursor:pointer;align-self:center}
+  .dis:hover{background:#22352b}
+  /* list rows (C) */
+  .sp{position:relative;display:flex;gap:6px;align-items:center;padding:5px 10px 5px 11px;border-radius:0 7px 7px 0;margin:0;border-left:3px solid transparent}
+  .sp.sel{background:#22262e}
+  .ttl{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+  .age{color:#6b7280;font-size:11px;flex:none}
+  .chipj{position:absolute;right:34px;top:4px;font-size:11px;font-weight:600;border-radius:4px;padding:1px 6px;opacity:0;transition:opacity .12s;box-shadow:-10px 0 8px 2px #111317}
+  .sp.sel .chipj{box-shadow:-10px 0 8px 2px #22262e}
+  .sb:hover .chipj{opacity:1}
+  .vz{color:#6ea8fe}.hm{color:#c792ea}
+  .chipj.vz{background:#1b2a44}.chipj.hm{background:#2e2140}
+  .barvz{border-left-color:#6ea8fe}.barhm{border-left-color:#c792ea}
+  .ags{margin:0;padding:2px 0 6px 11px;border-left:3px solid transparent}
+  .ags.gvz{border-left-color:#6ea8fe4d}.ags.ghm{border-left-color:#c792ea4d}
+  .ag{display:flex;gap:7px;align-items:center;padding:2px 6px}
+  .ag .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .ag.idle .n{color:#9aa0ab}
+  .agd{display:flex;gap:6px;align-items:center;color:#6b7280;font-size:11px;padding:0 6px 2px 25px}
+  .agd .sp1{flex:1}
+  .g{color:#6cc47a}.y{color:#d6a84b}.r{color:#e5734f}
+  .st{width:12px;height:12px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+  .spin{border:2px solid #4a3f24;border-top-color:#d6a84b;border-radius:50%;animation:sp 0.9s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .dot::after{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+  .dot.bl{color:#e5734f}.dot.dn{color:#6cc47a}.dot.no::after{background:none;border:1.5px solid #6b7280}
+  .logo{width:13px;height:13px;background:#5a2f27;color:#e5916f;border-radius:3px;flex:none;font-size:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+  .cnt{font-size:10.5px;color:#9aa0ab;background:#22252c;border-radius:5px;padding:1px 5px}
+  .sub{display:flex;gap:7px;align-items:center;padding:2px 6px 2px 10px;margin-left:31px;border-left:1.5px solid #2a2e37;color:#9aa0ab;font-size:12px}
+  .sub .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sub .k{color:#6b7280;font-size:11px;flex:none}
+  .more{color:#6b7280;font-size:11px;padding:2px 6px 2px 25px}
+
+  .grp{margin:5px 6px 0}
+  .trio{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+  .pick{cursor:pointer;border:2px solid transparent;border-radius:14px;padding:10px}
+  .pick.selected{border-color:#6ea8fe}
+  .pick h3{margin:0 0 2px 2px}
+  .pick p.note{margin:0 0 10px 2px;font-size:13px;opacity:.75;max-width:276px;min-height:74px}
+  /* variation 1: square hot cards, selected space boxed right + bottom */
+  .v1 .card,.v1 .blk,.v2 .card,.v2 .blk{border-radius:0}
+  .v1 .sp{border-radius:0}
+  .v1 .grp.selg{border-right:1px solid #2a2e37;border-bottom:1px solid #2a2e37}
+  /* variation 2: 1px bar, square header, no box */
+  .v2 .sp{border-radius:0;border-left-width:1px;padding-left:13px}
+  .v2 .ags{border-left-width:1px;padding-left:13px}
+
+  .card{display:block;position:relative;padding:7px 9px 8px}
+  .card .r1{display:flex;gap:6px;align-items:center}
+  .card .t{flex:1;min-width:0}
+  .card .chipj{right:38px;top:6px;box-shadow:-10px 0 8px 2px #171a1f}
+  .pick p.note{min-height:56px}
+  .h1 .card{border-color:#e5734f80}
+  .h1 .card:hover{border-color:#e5734f}
+  .h2 .card.sev-b{border-color:#5a2f27}.h2 .card.sev-a{border-color:#57471f}.h2 .card.sev-d{border-color:#2f5a40}
+  .h2 .card.sev-b:hover{border-color:#8a4636}.h2 .card.sev-a:hover{border-color:#86702f}.h2 .card.sev-d:hover{border-color:#458a60}
+</style></head><body>
+<p>Agreed look, 2026-11-06. Move the pointer over the sidebar: project chips appear. Hover a title: full branch name. Content is sample data; colours are stand-ins for theme colours.</p>
+<div class="sb v2 h2">
+  <div class="sec need">NEEDS YOU · 3</div>
+
+  <div class="card sev-b">
+    <div class="r1"><div class="t mono" title="jeremygiberson/sc-36457/first-ocean-load-still-typed-rtp-when-no-origin">36457/first-ocean-load-still-typed-rtp-when-no-origin</div><span class="chipj mono vz">vizion</span><span class="age">2m</span></div>
+    <div class="an"><span class="logo">C</span><span class="n">RTP typing on first ocean load</span><span class="r">83%</span></div>
+    <div class="blk b"><span class="ic">!</span><span class="msg"><b>Blocked</b> — wants to run Bash: pnpm test -- loads</span></div>
+  </div>
+
+  <div class="card sev-a">
+    <div class="r1"><div class="t mono" title="pointed-slice-f015bc2d">pointed-slice-f015bc2d</div><span class="chipj mono vz">vizion</span><span class="age">12m</span></div>
+    <div class="an"><span class="logo">C</span><span class="n">Extraction processor cost rollup</span><span class="g">37%</span></div>
+    <div class="blk a"><span class="ic">?</span><span class="msg"><b>Asks</b> — Keep the legacy cost columns in the rollup, or drop them?</span></div>
+  </div>
+
+  <div class="card sev-d">
+    <div class="r1"><div class="t mono" title="herdr projects mod">herdr projects mod</div><span class="chipj mono hm">~</span><span class="age">26m</span></div>
+    <div class="an"><span class="logo">C</span><span class="n">Launch contract review</span><span class="y">64%</span></div>
+    <div class="blk d"><span class="ic"></span><span class="msg"><b>Done</b> — 4 files changed, tests pass.</span><span class="dis">Dismiss</span></div>
+  </div>
+
+  <div class="hd"><span>SPACES</span><span class="sp1"></span><span class="tg">↓ touched</span><span class="tg">3 removed</span><span>+</span></div>
+
+  <div class="grp selg">
+  <div class="sp sel barvz"><span class="ttl mono" title="jeremygiberson/sc-36522/aci-short-circuit-sc-31381-copies-the-carrier-fr">36522/aci-short-circuit-sc-31381-copies-the-carrier-fr</span><span class="chipj mono vz">vizion</span><span class="age">1m</span></div>
+  <div class="ags gvz">
+    <div class="ag"><span class="st spin"></span><span class="n">ACI short-circuit for carrier copy</span><span class="age">1m</span></div>
+    <div class="agd"><span class="logo">C</span><span>Opus 5.5 · high · <span class="g">42%</span></span><span class="sp1"></span><span class="cnt">⑂ 2 &nbsp;›_ 1</span></div>
+    <div class="sub"><span class="st spin"></span><span class="k">⑂</span><span class="n">Audit carrier fixtures</span><span class="age">40s</span></div>
+    <div class="sub"><span class="st dot dn"></span><span class="k">⑂</span><span class="n">Run extraction tests</span><span class="age">2m</span></div>
+    <div class="sub"><span class="st spin"></span><span class="k">›_</span><span class="n mono">pnpm test --watch</span><span class="age">18m</span></div>
+  </div>
+
+  </div>
+  <div class="grp">
+  <div class="sp barhm"><span class="ttl mono" title="herdr projects mod">herdr projects mod</span><span class="chipj mono hm">~</span><span class="age">4m</span></div>
+  <div class="ags ghm">
+    <div class="ag"><span class="st spin"></span><span class="n">Sidebar redesign</span><span class="age">now</span></div>
+    <div class="agd"><span class="logo">C</span><span>Fable 5.1 · <span class="g">31%</span></span></div>
+    <div class="ag"><span class="st dot dn"></span><span class="n">Launch contract review</span><span class="age">26m</span></div>
+    <div class="agd"><span class="logo">C</span><span>Opus 5.5 · <span class="y">64%</span></span></div>
+    <div class="more">5 more idle ▾</div>
+  </div>
+
+  </div>
+  <div class="grp">
+  <div class="sp barvz"><span class="ttl mono" title="jeremygiberson/sc-36457/first-ocean-load-still-typed-rtp-when-no-origin">36457/first-ocean-load-still-typed-rtp-when-no-origin</span><span class="chipj mono vz">vizion</span><span class="age">9m</span></div>
+  <div class="ags gvz">
+    <div class="ag"><span class="st dot bl"></span><span class="n">RTP typing on first ocean load</span><span class="age">2m</span></div>
+    <div class="agd"><span class="logo">C</span><span>Opus 5.5 · high · <span class="r">83%</span></span></div>
+  </div>
+
+  </div>
+  <div class="grp">
+  <div class="sp barvz"><span class="ttl mono" title="pointed-slice-f015bc2d">pointed-slice-f015bc2d</span><span class="chipj mono vz">vizion</span><span class="age">1h</span></div>
+  <div class="ags gvz">
+    <div class="ag"><span class="st dot bl"></span><span class="n">Extraction processor cost rollup</span><span class="age">12m</span></div>
+    <div class="agd"><span class="logo">C</span><span>Sonnet 5.5 · <span class="g">37%</span></span></div>
+    <div class="more">2 more idle ▾</div>
+  </div>
+
+  </div>
+  <div class="grp">
+  <div class="sp barvz"><span class="ttl mono" title="main">main</span><span class="chipj mono vz">vizion</span><span class="age">3h</span></div>
+
+  </div></div>
+</body></html>
