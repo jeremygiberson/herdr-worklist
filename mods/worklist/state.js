@@ -3,7 +3,7 @@
 export const STALE = 30 * 86_400_000;
 
 export function initial() {
-  return { v: 1, sort: "touched", created: {}, touched: {}, shown: null, seen: {}, done: {}, idleOpen: {}, subsShut: {} };
+  return { v: 1, sort: "touched", created: {}, touched: {}, shown: null, seen: {}, done: {}, idleOpen: {}, subsShut: {}, gone: {} };
 }
 
 const sameStatus = (a, b) => (a === "done" ? "idle" : a) === (b === "done" ? "idle" : b);
@@ -68,22 +68,23 @@ export function observe(state, snap, now) {
     d.set("seen", address, { status, turn, at });
   }
 
-  // Prune ids that are absent from the snapshot and untouched for STALE.
-  const cutoff = now - STALE;
-  const spaceKeys = new Set([...Object.keys(d.next.created), ...Object.keys(d.next.touched), ...Object.keys(d.next.idleOpen)]);
-  for (const id of spaceKeys) {
-    if (spaceIds.has(id)) continue;
-    const t = d.next.touched[id] ?? d.next.created[id] ?? 0;
-    if (t >= cutoff) continue;
-    for (const key of ["created", "touched", "idleOpen"]) d.del(key, id);
-  }
-  const agentKeys = new Set([...Object.keys(d.next.seen), ...Object.keys(d.next.done), ...Object.keys(d.next.subsShut)]);
-  for (const address of agentKeys) {
-    if (addresses.has(address)) continue;
-    const t = d.next.seen[address]?.at ?? d.next.done[address]?.at ?? 0;
-    if (t >= cutoff) continue;
-    for (const key of ["seen", "done", "subsShut"]) d.del(key, address);
-  }
+  // Absence bookkeeping: remember when an id first went missing; drop its
+  // entries only after it has been gone for STALE. An empty agents list is
+  // treated like an empty spaces list: Herdr may not have reported yet.
+  const track = (keys, present, ids) => {
+    for (const id of ids) {
+      if (present.has(id)) { d.del("gone", id); continue; }
+      if (d.next.gone[id] === undefined) d.set("gone", id, now);
+      else if (now - d.next.gone[id] > STALE) for (const key of [...keys, "gone"]) d.del(key, id);
+    }
+  };
+  const idsOf = (keys) => new Set(keys.flatMap((k) => Object.keys(d.next[k])));
+  const agentKeys = ["seen", "done", "subsShut"];
+  const spaceKeys = ["created", "touched", "idleOpen"];
+  const agentIds = idsOf(agentKeys);
+  const spaceIdsKnown = new Set([...idsOf(spaceKeys), ...Object.keys(d.next.gone)].filter((id) => !agentIds.has(id)));
+  track(spaceKeys, spaceIds, spaceIdsKnown);
+  if (snap.agents.length > 0) track(agentKeys, addresses, agentIds);
 
   return d.changed ? d.next : state;
 }

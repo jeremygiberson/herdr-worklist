@@ -64,10 +64,29 @@ test("an empty snapshot keeps everything", () => {
 test("entries gone for 30 days are dropped; a gone agent has no card", () => {
   let s = observe(initial(), snap({ agents: [ag("t1", "b", "done")], turns: { t1: 1 } }), 1000);
   assert.deepEqual(hotCards(s, []), []);
-  s = observe(s, snap({ spaces: [{ id: "a" }], agents: [] }), 1000 + STALE + 1);
+  const gone = snap({ spaces: [{ id: "a" }], agents: [ag("t2", "a", "idle")] });
+  s = observe(s, gone, 2000);
+  assert.ok(s.done.t1); assert.ok(s.seen.t1); assert.ok(s.created.b);
+  assert.equal(s.gone.t1, 2000);
+  assert.equal(s.gone.b, 2000);
+  s = observe(s, gone, 2000 + STALE + 1);
   assert.equal(s.done.t1, undefined);
   assert.equal(s.seen.t1, undefined);
   assert.equal(s.created.b, undefined);
+  assert.equal(s.gone.t1, undefined);
+  assert.equal(s.gone.b, undefined);
+});
+test("an empty agents list with spaces present marks nothing gone and drops nothing", () => {
+  const s = observe(initial(), snap({ agents: [ag("t1", "b", "done")], turns: { t1: 1 } }), 1000);
+  assert.equal(observe(s, snap({ agents: [] }), 1000 + STALE + 1), s);
+});
+test("coming back clears gone", () => {
+  let s = observe(initial(), snap(), 1000);
+  s = observe(s, snap({ spaces: [{ id: "a" }] }), 2000);
+  assert.equal(s.gone.b, 2000);
+  s = observe(s, snap(), 3000);
+  assert.equal(s.gone.b, undefined);
+  assert.equal(s.created.b, 1000);
 });
 test("status age: done and idle count as one", () => {
   let s = observe(initial(), snap({ agents: [ag("t1", "b", "done")], turns: { t1: 1 } }), 1000);
