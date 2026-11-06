@@ -106,6 +106,7 @@ export default class Worklist extends View {
   // Spaces with no `created` entry get their oldest terminal's start time, asked once each.
   async backfill() {
     const ps = panes();
+    if (!spaces().length) return false;
     const todo = spaces().filter((s) => this.state.created[s.id] === undefined && !this.bornAsked.has(s.id));
     for (const s of todo) {
       this.bornAsked.add(s.id);
@@ -199,7 +200,7 @@ export default class Worklist extends View {
         program: a.program,
         subs: subs.length,
         onClick: () => run("pane.focus", { pane: a.pane }),
-        onSubs: (cx) => this.mutate(toggle(st, "subsShut", a.address), cx),
+        onSubs: (cx) => this.mutate(toggle(this.state, "subsShut", a.address), cx),
       }));
       if (st.subsShut[a.address]) continue;
       for (const k of subs) {

@@ -1,6 +1,7 @@
 // Which agents a space lists, and what each is called. Pure: no host imports.
 
 export const IDLE_SHOWN = 2;
+export const GENERIC_TAB_NAMES = ["terminal", "shell"];
 
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
 
@@ -17,7 +18,7 @@ function isTelling(title, raw, program) {
 }
 
 export function agentLabel(agent, tab) {
-  if (tab?.named) return tab.name;
+  if (tab?.named && tab.name !== agent.program?.name && !GENERIC_TAB_NAMES.includes(tab.name.trim().toLowerCase())) return tab.name;
   const raw = agent.title ?? "";
   const title = clean(raw);
   return isTelling(title, raw, agent.program) ? title : agent.program.name;

@@ -10,6 +10,11 @@ test("agentLabel", () => {
   assert.equal(agentLabel({ title: "j@host: ~", program: prog }, undefined), "Claude Code");
   assert.equal(agentLabel({ title: "claude", program: prog }, undefined), "Claude Code");
   assert.equal(agentLabel({ title: "", program: prog }, undefined), "Claude Code");
+  assert.equal(agentLabel({ title: "✳ Sidebar redesign", program: prog }, { name: "Claude Code", named: true }), "Sidebar redesign");
+  assert.equal(agentLabel({ title: "~/x", program: prog }, { name: "Claude Code", named: true }), "Claude Code");
+  assert.equal(agentLabel({ title: "✳ Sidebar redesign", program: prog }, { name: "terminal", named: true }), "Sidebar redesign");
+  assert.equal(agentLabel({ title: "✳ Sidebar redesign", program: prog }, { name: "Terminal ", named: true }), "Sidebar redesign");
+  assert.equal(agentLabel({ title: "", program: prog }, { name: "shell", named: true }), "Claude Code");
 });
 test("listAgents keeps live ones and two idle, in the given order", () => {
   const a = (address, status) => ({ address, status });
