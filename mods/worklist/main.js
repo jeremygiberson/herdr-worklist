@@ -56,6 +56,8 @@ export default class Worklist extends View {
     this.backfilled = false;
     this.ticking = false;
     this.removedOpen = false;
+    this.pendingAway = null; // a space just soft-removed that Herdr may still report as shown
+    this.pendingAwayAt = 0;
     cx.spawn(async (cx) => {
       this.state = await load(async (file) => {
         const text = await readTextFile(`${appHome()}/${file}`);
@@ -85,6 +87,7 @@ export default class Worklist extends View {
         let changed = false;
         if (this.dirty && this.loaded) await this.save().catch(() => { this.dirty = true; });
         if (this.loaded) changed = (await this.backfill()) || changed;
+        this.expireRemovals(cx);
         changed = (await this.lookProjects()) || changed;
         if (changed) cx.notify();
       } finally {
@@ -190,7 +193,9 @@ export default class Worklist extends View {
 
   // Spaces removed for good: closed after their time, then forgotten.
   expireRemovals(cx) {
-    const expired = expiredRemovals(this.state, Date.now());
+    if (!this.loaded || !this.backfilled) return;
+    const here = new Set(spaces().map((s) => s.id));
+    const expired = expiredRemovals(this.state, Date.now()).filter((id) => here.has(id));
     if (expired.length === 0) return;
     for (const id of expired) {
       const sp = spaces().find((s) => s.id === id);
@@ -210,11 +215,15 @@ export default class Worklist extends View {
     setShared("worklist.action", null);
     if (action.type === "softRemove") {
       const next = softRemove(this.state, action.id, action.at ?? Date.now());
+      const wasShown = action.id === focused()?.space;
+      const { active } = splitSpaces(spaces(), next);
+      // Nowhere to switch to: leave it; the user closes the space instead.
+      if (wasShown && active.length === 0) return;
       if (next !== this.state) { this.state = next; this.dirty = true; }
-      // Herdr still shows it; leave it, or the next observe restores it.
-      if (action.id === focused()?.space) {
-        const { active } = splitSpaces(spaces(), this.state);
-        if (active.length > 0) run("space.select", { id: active[0].id });
+      if (wasShown) {
+        this.pendingAway = action.id;
+        this.pendingAwayAt = Date.now();
+        run("space.select", { id: active[0].id });
       }
     } else if (action.type === "restore" || action.type === "removeNow") {
       const next = restore(this.state, action.id);
@@ -318,7 +327,9 @@ export default class Worklist extends View {
     if (this.loaded && this.backfilled) {
       const sp = spaces(), ag = agents(), ts = terminals(), f = focused();
       const turns = Object.fromEntries(ts.filter((x) => typeof x.turn === "number").map((x) => [x.address, x.turn]));
-      const next = observe(this.state, { spaces: sp, agents: ag, turns, shown: f?.space ?? null, born: this.born }, Date.now());
+      if (this.pendingAway && (f?.space !== this.pendingAway || Date.now() - this.pendingAwayAt > 2000)) this.pendingAway = null;
+      const shown = this.pendingAway && f?.space === this.pendingAway ? null : f?.space ?? null;
+      const next = observe(this.state, { spaces: sp, agents: ag, turns, shown, born: this.born }, Date.now());
       if (next !== this.state) { this.state = next; this.dirty = true; }
     }
     const rows = this.rows();
