@@ -16,17 +16,20 @@ test("agentLabel", () => {
   assert.equal(agentLabel({ title: "✳ Sidebar redesign", program: prog }, { name: "Terminal ", named: true }), "Sidebar redesign");
   assert.equal(agentLabel({ title: "", program: prog }, { name: "shell", named: true }), "Claude Code");
 });
-test("listAgents keeps live ones and two idle, in the given order", () => {
+test("listAgents keeps live ones and two idle, sorted by recency", () => {
   const a = (address, status) => ({ address, status });
   const all = [a("t1", "idle"), a("t2", "working"), a("t3", "idle"), a("t4", "idle"), a("t5", "blocked"), a("t6", "idle"), a("t7", "idle")];
-  const seen = { t1: { at: 10 }, t3: { at: 50 }, t4: { at: 40 }, t6: { at: 5 }, t7: { at: 1 } };
+  const seen = { t1: { at: 10 }, t2: { at: 30 }, t3: { at: 50 }, t4: { at: 40 }, t5: { at: 20 }, t6: { at: 5 }, t7: { at: 1 } };
   const r = listAgents(all, { focused: "t7", done: { t6: {} }, seen, open: false });
   assert.equal(IDLE_SHOWN, 2);
-  assert.deepEqual(r.shown.map((x) => x.address), ["t2", "t3", "t4", "t5", "t6", "t7"]);
+  // sorted by seenAt descending: t3(50), t4(40), t2(30), t5(20), t6(5), t7(1)
+  assert.deepEqual(r.shown.map((x) => x.address), ["t3", "t4", "t2", "t5", "t6", "t7"]);
   assert.equal(r.hidden, 1);
   const open = listAgents(all, { focused: null, done: {}, seen, open: true });
   assert.equal(open.shown.length, 7);
   assert.equal(open.hidden, 0);
+  // all shown, sorted: t3(50), t4(40), t2(30), t5(20), t1(10), t6(5), t7(1)
+  assert.deepEqual(open.shown.map((x) => x.address), ["t3", "t4", "t2", "t5", "t1", "t6", "t7"]);
   assert.deepEqual(listAgents([], { focused: null, done: {}, seen: {}, open: false }), { shown: [], hidden: 0 });
 });
 test("subAgents: live descendants, depth first", () => {

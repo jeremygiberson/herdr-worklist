@@ -29,7 +29,7 @@ export function listAgents(agents, ctx) {
   const seenAt = (a) => ctx.seen[a.address]?.at ?? 0;
   const idle = agents.filter((a) => !always(a));
   const keep = new Set(ctx.open ? idle : [...idle].sort((x, y) => seenAt(y) - seenAt(x)).slice(0, IDLE_SHOWN));
-  const shown = agents.filter((a) => always(a) || keep.has(a));
+  const shown = agents.filter((a) => always(a) || keep.has(a)).sort((x, y) => seenAt(y) - seenAt(x));
   return { shown, hidden: agents.length - shown.length };
 }
 
