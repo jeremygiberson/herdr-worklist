@@ -180,14 +180,15 @@ export function agentRow(t, row) {
     .child(div().flex_1().min_w(0).truncate().text_color(row.idle ? t.muted : t.foreground).child(row.label))
     .when(Boolean(row.age), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(row.age)));
   const parts = [row.model, row.effort].filter(Boolean);
-  if (row.contextPct != null) parts.push(`${row.contextPct}%`);
-  const detailText = parts.length ? parts.join(" · ") : row.program?.name ?? "";
-  const hotCtx = row.contextColor === t.warning || row.contextColor === t.blocked;
+  const detailText = parts.join(" · ") || (row.contextPct != null ? "" : row.program?.name ?? "");
   const bg = row.bgCmds > 0;
   const countText = row.subs > 0 && bg ? `⑂ ${row.subs}  ›_ ${row.bgCmds}` : bg ? `›_ ${row.bgCmds}` : `⑂ ${row.subs}`;
   const line2 = h_flex().gap(6).items_center().pl(25).pr(6).pb(2).text_size(11).text_color(t.dim)
     .when(Boolean(pic), (el) => el.child(pic))
-    .child(div().min_w(0).truncate().text_color(hotCtx ? row.contextColor : t.dim).child(detailText))
+    .child(div().min_w(0).truncate().child(detailText))
+    .when(row.contextPct != null, (el) => el.child(
+      div().flex_none().text_color(row.contextColor ?? t.dim)
+        .child(parts.length > 0 ? ` · ${row.contextPct}%` : `${row.contextPct}%`)))
     .child(div().flex_1())
     .when(row.subs > 0 || bg, (el) => el.child(
       chip(t, `subs-${row.address}`, countText).text_size(10.5).px(5)
