@@ -181,13 +181,20 @@ export default class Worklist extends View {
   }
 
   removedRows() {
-    const sp = spaces(), ps = panes(), now = Date.now();
-    const { removed } = splitSpaces(sp, this.state);
+    const sp = spaces(), ag = agents(), ts = terminals(), ps = panes(), f = focused(), now = Date.now();
+    const st = this.state;
+    const { removed } = splitSpaces(sp, st);
+    removed.sort((a, b) => (st.removed[b.id] ?? 0) - (st.removed[a.id] ?? 0));
     return removed.map((space) => {
       const where = place(space, ps);
       const project = this.proj[placeKey(space, ps)] ?? projectName(null, where, home());
-      const daysLeft = Math.max(0, Math.ceil((EXPIRY - (now - (this.state.removed[space.id] ?? now))) / 86_400_000));
-      return { space, title: spaceTitle(space, project), project, color: projectColor(project), daysLeft };
+      const daysLeft = Math.max(0, Math.ceil((EXPIRY - (now - (st.removed[space.id] ?? now))) / 86_400_000));
+      const mine = ag.filter((a) => a.space === space.id);
+      const ctx = { focused: f?.agent, done: st.done, seen: st.seen };
+      const listed = listAgents(mine, { ...ctx, open: true });
+      const subs = {};
+      for (const a of listed.shown) subs[a.address] = subAgents(ts, a.address);
+      return { space, title: spaceTitle(space, project), project, color: projectColor(project), daysLeft, agents: listed, subs };
     });
   }
 
@@ -296,6 +303,54 @@ export default class Worklist extends View {
       .when(kids.length > 0, (el) => el.child(agentsBox(t, color, kids)));
   }
 
+  // A removed space: its dimmed title row, then its agents.
+  removedGroup(t, r, font, now) {
+    const { space, color } = r;
+    const st = this.state;
+    const tabs = new Map((space.tabs ?? []).map((c) => [c.id, c]));
+    const kids = [];
+    for (const a of r.agents.shown) {
+      const subs = r.subs[a.address];
+      const seen = st.seen[a.address];
+      const status = a.address in st.done || a.status === "done" ? "done" : a.status;
+      kids.push(agentRow(t, {
+        address: a.address,
+        status,
+        label: agentLabel(a, tabs.get(a.tab)),
+        idle: true,
+        age: seen ? duration(now - seen.at) : null,
+        program: a.program,
+        subs: subs.length,
+        onClick: () => run("space.select", { id: space.id }),
+        onSubs: (cx) => this.mutate(toggle(this.state, "subsShut", a.address), cx),
+      }));
+      if (st.subsShut[a.address]) continue;
+      for (const k of subs) {
+        kids.push(subRow(t, {
+          address: k.address,
+          status: subStatus(k.status),
+          name: k.name || k.template || k.program?.name || k.address,
+          onClick: () => run("space.select", { id: space.id }),
+        }));
+      }
+    }
+    return v_flex().flex_none().mx(6).mt(5)
+      .child(removedRow(t, {
+        id: r.space.id,
+        text: r.title.text,
+        dim: r.title.dim,
+        tooltip: r.title.tooltip,
+        daysLeft: r.daysLeft,
+        color,
+        font,
+        onClick: () => run("space.select", { id: r.space.id }),
+        onRestore: (cx) => this.mutate(restore(this.state, r.space.id), cx),
+        onMenu: () => openOverlay({ mod: "worklist-menu", kind: "popup", width: 180, height: 120,
+          props: { mode: "removed", spaceId: r.space.id, spaceName: r.title.text } }),
+      }))
+      .when(kids.length > 0, (el) => el.child(agentsBox(t, color, kids)));
+  }
+
   // The hot cards, each joined to its agent and to its space's row.
   hot(rows, removed, font, now) {
     const byAddress = new Map(agents().map((a) => [a.address, a]));
@@ -366,20 +421,9 @@ export default class Worklist extends View {
         onSort: (cx) => this.mutate(setSort(this.state, this.state.sort === "touched" ? "created" : "touched"), cx),
       }))
       .child(v_flex().id("wl-list").h(TALL).min_h(0).flex_shrink(1).pb(10).overflow_y_scrollbar()
-        .children(rows.map((r) => this.group(t, r, font, now)))
-        .when(this.removedOpen && removed.length > 0, (el) => el.children(removed.map((r) =>
-          removedRow(t, {
-            id: r.space.id,
-            text: r.title.text,
-            dim: r.title.dim,
-            tooltip: r.title.tooltip,
-            daysLeft: r.daysLeft,
-            color: r.color,
-            font,
-            onClick: () => run("space.select", { id: r.space.id }),
-            onRestore: (cx) => this.mutate(restore(this.state, r.space.id), cx),
-            onMenu: () => openOverlay({ mod: "worklist-menu", kind: "popup", width: 180, height: 120,
-              props: { mode: "removed", spaceId: r.space.id, spaceName: r.title.text } }),
-          })))));
+        .children([
+          ...(this.removedOpen && removed.length > 0 ? removed.map((r) => this.removedGroup(t, r, font, now)) : []),
+          ...rows.map((r) => this.group(t, r, font, now)),
+        ]));
   }
 }

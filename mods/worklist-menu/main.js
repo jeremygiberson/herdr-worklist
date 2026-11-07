@@ -3,7 +3,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { run, setShared, closeOverlay, theme } from "herdr";
+import { run, props, setShared, closeOverlay, theme } from "herdr";
 
 function menuItem(t, id, text, onClick) {
   return div().id(id).w_full().h(32).flex_none().px(12).flex().items_center()
@@ -14,16 +14,19 @@ function menuItem(t, id, text, onClick) {
 }
 
 export default class WorklistMenu extends View {
-  init(props, _cx) {
-    this.mode = props?.mode === "removed" ? "removed" : "space";
-    this.spaceId = props?.spaceId;
-    this.spaceName = props?.spaceName ?? "";
+  init(_props, cx) {
+    const p = props();
+    this.mode = p?.mode === "removed" ? "removed" : "space";
+    this.spaceId = p?.spaceId;
+    this.spaceName = p?.spaceName ?? "";
     this.confirming = false;
+    this.handle = cx.focus_handle();
+    this.handle.focus();
   }
 
   act(type) {
     setShared("worklist.action", { type, id: this.spaceId, at: Date.now() });
-    closeOverlay();
+    closeOverlay(props()?.overlay);
   }
 
   render(_cx) {
@@ -41,9 +44,9 @@ export default class WorklistMenu extends View {
     } else {
       items.push(menuItem(t, "wlm-soft", "Soft remove", () => this.act("softRemove")));
       items.push(div().w_full().h(1).flex_none().bg(t.border));
-      items.push(menuItem(t, "wlm-rename", "Rename", () => { run("space.rename", { id: this.spaceId }); closeOverlay(); }));
-      items.push(menuItem(t, "wlm-close", "Close", () => { run("space.close", { id: this.spaceId }); closeOverlay(); }));
+      items.push(menuItem(t, "wlm-rename", "Rename", () => { run("space.rename", { id: this.spaceId }); closeOverlay(props()?.overlay); }));
+      items.push(menuItem(t, "wlm-close", "Close", () => { run("space.close", { id: this.spaceId }); closeOverlay(props()?.overlay); }));
     }
-    return v_flex().w_full().py(4).bg(t.chrome).children(items);
+    return v_flex().track_focus(this.handle).w_full().py(4).bg(t.chrome).children(items);
   }
 }
