@@ -10,17 +10,35 @@ const MODEL_NAMES = {
 
 const DEFAULT_WINDOW = 200000;
 
+const MODEL_WINDOWS = {
+  "claude-opus-4-6": 200000,
+  "claude-sonnet-5-5": 200000,
+  "claude-haiku-5-5": 200000,
+  "claude-fable-5-1": 200000,
+  "claude-sonnet-4-5-20250514": 200000,
+};
+
 export function modelName(id) {
   return MODEL_NAMES[id] ?? id;
 }
 
-export function contextPercent(usage, _model) {
+export function contextWindow(model) {
+  return MODEL_WINDOWS[model] ?? DEFAULT_WINDOW;
+}
+
+export function windowLabel(tokens) {
+  if (tokens >= 1000000) return `${tokens / 1000000}M`;
+  return `${tokens / 1000}k`;
+}
+
+export function contextPercent(usage, model) {
   if (!usage) return null;
   const used =
     (usage.input_tokens || 0) +
     (usage.cache_creation_input_tokens || 0) +
     (usage.cache_read_input_tokens || 0);
-  return Math.round((used / DEFAULT_WINDOW) * 100);
+  const window = contextWindow(model);
+  return Math.round((used / window) * 100);
 }
 
 export function contextColor(pct) {
@@ -38,7 +56,7 @@ export function firstSentence(text) {
 }
 
 export function parseConversation(text) {
-  const result = { model: null, effort: null, context: null, pendingTool: null, lastMessage: null };
+  const result = { model: null, effort: null, context: null, windowSize: null, pendingTool: null, lastMessage: null };
   let last = null;
   for (const line of String(text || "").split("\n")) {
     if (!line.trim()) continue;
@@ -55,6 +73,7 @@ export function parseConversation(text) {
   result.model = msg.model ? modelName(msg.model) : null;
   result.effort = last.effort ?? null;
   result.context = contextPercent(msg.usage, msg.model);
+  result.windowSize = windowLabel(contextWindow(msg.model));
   const tail = content[content.length - 1];
   if (tail && tail.type === "tool_use") result.pendingTool = { name: tail.name, input: tail.input };
   const texts = content.filter((b) => b.type === "text");

@@ -129,7 +129,7 @@ export function hotCard(t, card) {
     .when(Boolean(pic), (el) => el.child(pic))
     .child(div().min_w(0).truncate().child(card.label))
     .when(card.contextPct != null, (el) => el.child(
-      div().flex_none().text_color(card.contextColor ?? t.muted).child(`· ${card.contextPct}%`)));
+      div().flex_none().text_color(card.contextColor ?? t.muted).child(`· ${card.contextPct}% [${card.windowSize}]`)));
   const icon = done
     ? mark(t, "done")
     : h_flex().size(14).flex_none().items_center().justify_center().bg(sev + "40")
@@ -188,7 +188,7 @@ export function agentRow(t, row) {
     .child(div().min_w(0).truncate().child(detailText))
     .when(row.contextPct != null, (el) => el.child(
       div().flex_none().text_color(row.contextColor ?? t.dim)
-        .child(parts.length > 0 ? ` · ${row.contextPct}%` : `${row.contextPct}%`)))
+        .child(parts.length > 0 ? ` · ${row.contextPct}% [${row.windowSize}]` : `${row.contextPct}% [${row.windowSize}]`)))
     .child(div().flex_1())
     .when(row.subs > 0 || bg, (el) => el.child(
       chip(t, `subs-${row.address}`, countText).text_size(10.5).px(5)

@@ -308,7 +308,7 @@ export default class Worklist extends View {
   detailProps(t, address) {
     const d = this.details.get(address);
     return { model: d?.model ?? null, effort: d?.effort ?? null, contextPct: d?.context ?? null,
-      contextColor: ctxColor(t, d?.context), bgCmds: 0 };
+      contextColor: ctxColor(t, d?.context), windowSize: d?.windowSize ?? null, bgCmds: 0 };
   }
 
   // Context and status text for a hot card.
@@ -324,7 +324,7 @@ export default class Worklist extends View {
     } else if (kind === "done" && d?.lastMessage) {
       statusText = "Done — " + d.lastMessage;
     }
-    return { contextPct: d?.context ?? null, contextColor: ctxColor(t, d?.context), statusText };
+    return { contextPct: d?.context ?? null, contextColor: ctxColor(t, d?.context), windowSize: d?.windowSize ?? null, statusText };
   }
 
   // One space: its title row, then its agents on the faint bar.

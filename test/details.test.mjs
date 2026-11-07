@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { modelName, contextPercent, contextColor, parseConversation, firstSentence } from "../mods/worklist/details.js";
+import { modelName, contextPercent, contextColor, contextWindow, windowLabel, parseConversation, firstSentence } from "../mods/worklist/details.js";
 
 test("modelName maps known models", () => {
   assert.equal(modelName("claude-opus-4-6"), "Opus 4.6");
@@ -16,6 +16,17 @@ test("contextPercent calculates from usage", () => {
   assert.equal(contextPercent(usage, "claude-opus-4-6"), 50);
   assert.equal(contextPercent(null, "claude-opus-4-6"), null);
   assert.equal(contextPercent({}, "claude-opus-4-6"), 0);
+});
+
+test("contextWindow returns model window or default", () => {
+  assert.equal(contextWindow("claude-opus-4-6"), 200000);
+  assert.equal(contextWindow("unknown-model"), 200000);
+});
+
+test("windowLabel formats token counts", () => {
+  assert.equal(windowLabel(200000), "200k");
+  assert.equal(windowLabel(1000000), "1M");
+  assert.equal(windowLabel(256000), "256k");
 });
 
 test("contextColor thresholds", () => {
@@ -36,6 +47,7 @@ test("parseConversation extracts last assistant info", () => {
   assert.equal(r.model, "Sonnet 5.5");
   assert.equal(r.effort, "medium");
   assert.equal(r.context, 50);
+  assert.equal(r.windowSize, "200k");
   assert.equal(r.pendingTool.name, "Bash");
   assert.equal(r.pendingTool.input.command, "ls");
   assert.equal(r.lastMessage, "Done now.");
