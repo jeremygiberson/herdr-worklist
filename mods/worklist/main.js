@@ -119,9 +119,10 @@ export default class Worklist extends View {
         result = await this.fetchDetails(a.address);
       } catch {}
       for (const k of [...this.detailsCache.keys()]) if (k.startsWith(`${a.address}:`)) this.detailsCache.delete(k);
-      this.detailsCache.set(key, result);
+      // A null result is not cached: it retries on the next tick.
+      if (result) this.detailsCache.set(key, result);
+      if ((this.details.get(a.address) ?? null) !== result) changed = true;
       this.details.set(a.address, result);
-      changed = true;
     }
     for (const addr of [...this.details.keys()]) {
       if (live.has(addr)) continue;
@@ -141,7 +142,7 @@ export default class Worklist extends View {
     if (typeof pid !== "number") return null;
     const session = JSON.parse(await readTextFile(`${home()}/.claude/sessions/${pid}.json`));
     if (!session?.sessionId || !session?.cwd) return null;
-    const folder = "-" + session.cwd.replaceAll("/", "-");
+    const folder = session.cwd.replace(/[^a-zA-Z0-9]/g, "-");
     const t = await exec("tail", ["-c", "65536", `${home()}/.claude/projects/${folder}/${session.sessionId}.jsonl`]);
     if (t.code !== 0) return null;
     return parseConversation(t.stdout);
