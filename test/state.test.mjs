@@ -150,11 +150,13 @@ test("observe auto-restores a removed space when an agent's status changes", () 
   s = observe(s, snap({ agents: [ag("t1", "a", "working")], turns: { t1: 1 } }), 3000);
   assert.equal(s.removed.a, undefined);
 });
-test("observe cleans removed entries for spaces no longer in Herdr", () => {
+test("observe cleans removed entries for spaces gone past STALE", () => {
   let s = observe(initial(), snap(), 1000);
   s = softRemove(s, "b", 2000);
   s = observe(s, snap({ spaces: [{ id: "a" }] }), 3000);
-  assert.equal(s.removed.b, undefined);
+  assert.equal(s.removed.b, 2000); // still present — grace period
+  s = observe(s, snap({ spaces: [{ id: "a" }] }), 3000 + STALE + 1);
+  assert.equal(s.removed.b, undefined); // gone past STALE
 });
 test("expiredRemovals returns IDs past 7 days", () => {
   const s = { ...initial(), removed: { a: 1000, b: 5000 } };

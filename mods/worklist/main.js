@@ -297,9 +297,9 @@ export default class Worklist extends View {
   }
 
   // The hot cards, each joined to its agent and to its space's row.
-  hot(rows, font, now) {
+  hot(rows, removed, font, now) {
     const byAddress = new Map(agents().map((a) => [a.address, a]));
-    const bySpace = new Map(rows.map((r) => [r.space.id, r]));
+    const bySpace = new Map([...rows, ...removed].map((r) => [r.space.id, r]));
     return hotCards(this.state, [...byAddress.values()]).flatMap((c) => {
       const a = byAddress.get(c.address);
       const r = a && bySpace.get(a.space);
@@ -349,11 +349,11 @@ export default class Worklist extends View {
         tooltip: r.title.text,
         onClick: () => run("space.select", { id: r.space.id }),
       }));
-      return root.child(v_flex().id("wl-rail").h(TALL).min_h(0).flex_shrink(1).overflow_y_scrollbar().child(rail(t, railRows, this.hot(rows, font, now).length)));
+      return root.child(v_flex().id("wl-rail").h(TALL).min_h(0).flex_shrink(1).overflow_y_scrollbar().child(rail(t, railRows, this.hot(rows, removed, font, now).length)));
     }
     // At most 45% of the sidebar, so the space list never leaves the screen.
     const cap = this.size ? Math.floor(0.45 * this.size.height) : undefined;
-    const hot = hotSection(t, this.hot(rows, font, now), { over: this.over, maxHeight: cap });
+    const hot = hotSection(t, this.hot(rows, removed, font, now), { over: this.over, maxHeight: cap });
     return root
       .when(Boolean(hot), (el) => el.child(hot))
       .child(header(t, {
@@ -376,6 +376,7 @@ export default class Worklist extends View {
             daysLeft: r.daysLeft,
             color: r.color,
             font,
+            onClick: () => run("space.select", { id: r.space.id }),
             onRestore: (cx) => this.mutate(restore(this.state, r.space.id), cx),
             onMenu: () => openOverlay({ mod: "worklist-menu", kind: "popup", width: 180, height: 120,
               props: { mode: "removed", spaceId: r.space.id, spaceName: r.title.text } }),

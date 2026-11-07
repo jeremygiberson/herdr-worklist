@@ -50,7 +50,9 @@ export function removedChip(t, { count, open, onToggle }) {
 export function removedRow(t, row) {
   return h_flex().id(`rm-${row.id}`).h(28).flex_none().mx(6).pl(13).pr(10).gap(6).items_center()
     .border_l(1).border_color(row.color + "66")
+    .cursor_pointer()
     .hover((s) => s.bg(t.hover))
+    .on_click((_e, cx) => row.onClick(cx))
     .on_mouse_down("right", (_e, cx) => row.onMenu(cx))
     .child(div().id(`rmt-${row.id}`).flex_shrink(1).min_w(0).truncate().text_color(t.muted)
       .tooltip(row.tooltip)

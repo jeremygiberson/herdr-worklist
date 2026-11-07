@@ -83,13 +83,11 @@ export function observe(state, snap, now) {
   };
   const idsOf = (keys) => new Set(keys.flatMap((k) => Object.keys(d.next[k])));
   const agentKeys = ["seen", "done", "subsShut"];
-  const spaceKeys = ["created", "touched", "idleOpen"];
+  const spaceKeys = ["created", "touched", "idleOpen", "removed"];
   const agentIds = idsOf(agentKeys);
   const spaceIdsKnown = new Set([...idsOf(spaceKeys), ...Object.keys(d.next.gone)].filter((id) => !agentIds.has(id)));
   track(spaceKeys, spaceIds, spaceIdsKnown);
   if (snap.agents.length > 0) track(agentKeys, addresses, agentIds);
-
-  for (const id of Object.keys(d.next.removed)) if (!spaceIds.has(id)) d.del("removed", id);
 
   return d.changed ? d.next : state;
 }
