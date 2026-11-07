@@ -11,6 +11,7 @@ import {
 import { spaceTitle, projectName, projectColor, duration } from "./naming.js";
 import { initial, observe, setSort, toggle, orderSpaces, ageOf, hotCards, dismiss, softRemove, restore, expiredRemovals, splitSpaces, EXPIRY } from "./state.js";
 import { agentLabel, listAgents, subAgents } from "./agents.js";
+import { parseConversation, contextColor } from "./details.js";
 import { FILE, load, serialize } from "./store.js";
 import { header, titleRow, agentsBox, agentRow, subRow, moreIdle, rail, hotSection, removedChip, removedRow } from "./ui.js";
 
@@ -54,6 +55,8 @@ export default class Worklist extends View {
     this.born = {}; // space id -> oldest created_ms of its terminals
     this.bornAsked = new Set();
     this.backfilled = false;
+    this.details = new Map(); // agent address -> Claude Code session details (or null)
+    this.detailsCache = new Map(); // address:turn:status -> details
     this.ticking = false;
     this.removedOpen = false;
     this.pendingAway = null; // a space just soft-removed that Herdr may still report as shown
@@ -89,11 +92,59 @@ export default class Worklist extends View {
         if (this.loaded) changed = (await this.backfill()) || changed;
         this.expireRemovals(cx);
         changed = (await this.lookProjects()) || changed;
+        changed = (await this.refreshDetails()) || changed;
         if (changed) cx.notify();
       } finally {
         this.ticking = false;
       }
     });
+  }
+
+  // Per Claude Code agent: terminal -> pid -> session -> conversation tail -> details.
+  // Re-fetched only when the agent's turn or status changes. Failures yield null.
+  async refreshDetails() {
+    let changed = false;
+    const live = new Set();
+    for (const a of agents()) {
+      live.add(a.address);
+      if (a.program?.key !== "claude") continue;
+      const key = `${a.address}:${a.turn ?? 0}:${a.status}`;
+      if (this.detailsCache.has(key)) {
+        const hit = this.detailsCache.get(key);
+        if (this.details.get(a.address) !== hit) { this.details.set(a.address, hit); changed = true; }
+        continue;
+      }
+      let result = null;
+      try {
+        result = await this.fetchDetails(a.address);
+      } catch {}
+      for (const k of [...this.detailsCache.keys()]) if (k.startsWith(`${a.address}:`)) this.detailsCache.delete(k);
+      this.detailsCache.set(key, result);
+      this.details.set(a.address, result);
+      changed = true;
+    }
+    for (const addr of [...this.details.keys()]) {
+      if (live.has(addr)) continue;
+      this.details.delete(addr);
+      changed = true;
+    }
+    for (const k of [...this.detailsCache.keys()]) {
+      if (![...live].some((addr) => k.startsWith(`${addr}:`))) this.detailsCache.delete(k);
+    }
+    return changed;
+  }
+
+  async fetchDetails(address) {
+    const r = await hc(["get", address, "--json"]);
+    if (r.code !== 0) return null;
+    const pid = JSON.parse(r.stdout)?.foreground?.pid;
+    if (typeof pid !== "number") return null;
+    const session = JSON.parse(await readTextFile(`${home()}/.claude/sessions/${pid}.json`));
+    if (!session?.sessionId || !session?.cwd) return null;
+    const folder = "-" + session.cwd.replaceAll("/", "-");
+    const t = await exec("tail", ["-c", "65536", `${home()}/.claude/projects/${folder}/${session.sessionId}.jsonl`]);
+    if (t.code !== 0) return null;
+    return parseConversation(t.stdout);
   }
 
   // Compare-and-write against the text last seen; if the file changed underneath, re-read once and retry.
