@@ -27,15 +27,42 @@ const chip = (t, id, text) =>
     .cursor_pointer().hover((s) => s.text_color(t.foreground)).child(text);
 
 // SPACES, the sort chip, and the + that makes a new space.
-export function header(t, { sort, onSort }) {
+export function header(t, { sort, onSort, removedEl = null }) {
   return h_flex().flex_none().pl(12).pr(6).pt(6).pb(2).gap(6).items_center()
     .child(div().text_size(11).font_semibold().text_color(t.dim).child("SPACES"))
     .child(div().flex_1())
     .child(chip(t, "wl-sort", `↓ ${sort}`).on_click((_e, cx) => onSort(cx)))
+    .when(Boolean(removedEl), (el) => el.child(removedEl))
     .child(div().id("wl-new").size(26).flex_none().flex().items_center().justify_center().rounded(6)
       .text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click(() => run("space.new"))
       .child(svg(`${ICON}/plus.svg`).size(14)));
+}
+
+// "N removed", or "Hide removed ▴" when open. Nothing with none removed.
+export function removedChip(t, { count, open, onToggle }) {
+  if (count === 0) return null;
+  return chip(t, "wl-removed", open ? "Hide removed ▴" : `${count} removed`).on_click((_e, cx) => onToggle(cx));
+}
+
+// A removed space: dimmed title, days left, and a Restore link.
+// row: { id, text, dim, tooltip, daysLeft, color, font, onRestore, onMenu }
+export function removedRow(t, row) {
+  return h_flex().id(`rm-${row.id}`).h(28).flex_none().mx(6).pl(13).pr(10).gap(6).items_center()
+    .border_l(1).border_color(row.color + "66")
+    .hover((s) => s.bg(t.hover))
+    .on_mouse_down("right", (_e, cx) => row.onMenu(cx))
+    .child(div().id(`rmt-${row.id}`).flex_shrink(1).min_w(0).truncate().text_color(t.muted)
+      .tooltip(row.tooltip)
+      .when(Boolean(row.font), (el) => el.font_family(row.font))
+      .child(row.text))
+    .when(Boolean(row.dim), (el) => el.child(div().flex_none().text_color(t.dim).child(row.dim)))
+    .child(div().flex_1())
+    .child(div().flex_none().text_size(11).text_color(t.dim).child(`${row.daysLeft}d left`))
+    .child(div().id(`rmr-${row.id}`).flex_none().text_size(11).text_color(t.muted)
+      .cursor_pointer().hover((s) => s.text_color(t.foreground))
+      .on_click((_e, cx) => { cx.stop_propagation(); row.onRestore(cx); })
+      .child("Restore"));
 }
 
 // A space's title row: the project bar, the title, its age; the project chip while hovered.

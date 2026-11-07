@@ -6,13 +6,13 @@ import { View } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import {
   spaces, agents, terminals, panes, focused, layout, theme, settings, run, openOverlay, setAgentOrder,
-  exec, hc, home, appHome, readTextFile, writeTextFile,
+  exec, hc, home, shared, setShared, appHome, readTextFile, writeTextFile,
 } from "herdr";
 import { spaceTitle, projectName, projectColor, duration } from "./naming.js";
-import { initial, observe, setSort, toggle, orderSpaces, ageOf, hotCards, dismiss } from "./state.js";
+import { initial, observe, setSort, toggle, orderSpaces, ageOf, hotCards, dismiss, softRemove, restore, expiredRemovals, splitSpaces, EXPIRY } from "./state.js";
 import { agentLabel, listAgents, subAgents } from "./agents.js";
 import { FILE, load, serialize } from "./store.js";
-import { header, titleRow, agentsBox, agentRow, subRow, moreIdle, rail, hotSection } from "./ui.js";
+import { header, titleRow, agentsBox, agentRow, subRow, moreIdle, rail, hotSection, removedChip, removedRow } from "./ui.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -55,6 +55,7 @@ export default class Worklist extends View {
     this.bornAsked = new Set();
     this.backfilled = false;
     this.ticking = false;
+    this.removedOpen = false;
     cx.spawn(async (cx) => {
       this.state = await load(async (file) => {
         const text = await readTextFile(`${appHome()}/${file}`);
@@ -62,11 +63,13 @@ export default class Worklist extends View {
         return text;
       });
       this.loaded = true;
+      this.expireRemovals(cx);
       this.tick(cx);
       cx.notify();
     });
     cx.timer.every(2000, (cx) => this.tick(cx));
     cx.timer.every(30000, (cx) => cx.notify());
+    cx.timer.every(3_600_000, (cx) => this.expireRemovals(cx));
   }
 
   async close() {
@@ -174,6 +177,52 @@ export default class Worklist extends View {
     });
   }
 
+  removedRows() {
+    const sp = spaces(), ps = panes(), now = Date.now();
+    const { removed } = splitSpaces(sp, this.state);
+    return removed.map((space) => {
+      const where = place(space, ps);
+      const project = this.proj[placeKey(space, ps)] ?? projectName(null, where, home());
+      const daysLeft = Math.max(0, Math.ceil((EXPIRY - (now - (this.state.removed[space.id] ?? now))) / 86_400_000));
+      return { space, title: spaceTitle(space, project), project, color: projectColor(project), daysLeft };
+    });
+  }
+
+  // Spaces removed for good: closed after their time, then forgotten.
+  expireRemovals(cx) {
+    const expired = expiredRemovals(this.state, Date.now());
+    if (expired.length === 0) return;
+    for (const id of expired) {
+      const sp = spaces().find((s) => s.id === id);
+      const name = sp ? spaceTitle(sp, this.proj[placeKey(sp, panes())] ?? "").text : id;
+      run("space.close", { id, confirmed: true });
+      run("toast.show", { text: `Removed "${name}" after 7 days` });
+    }
+    let next = this.state;
+    for (const id of expired) next = restore(next, id);
+    if (next !== this.state) { this.state = next; this.dirty = true; cx.notify(); }
+  }
+
+  // An action the menu mod left in shared state.
+  takeAction() {
+    const action = shared("worklist.action");
+    if (!action || typeof action !== "object" || !action.id) return;
+    setShared("worklist.action", null);
+    if (action.type === "softRemove") {
+      const next = softRemove(this.state, action.id, action.at ?? Date.now());
+      if (next !== this.state) { this.state = next; this.dirty = true; }
+      // Herdr still shows it; leave it, or the next observe restores it.
+      if (action.id === focused()?.space) {
+        const { active } = splitSpaces(spaces(), this.state);
+        if (active.length > 0) run("space.select", { id: active[0].id });
+      }
+    } else if (action.type === "restore" || action.type === "removeNow") {
+      const next = restore(this.state, action.id);
+      if (next !== this.state) { this.state = next; this.dirty = true; }
+      if (action.type === "removeNow") run("space.close", { id: action.id, confirmed: true });
+    }
+  }
+
   mutate(next, cx) {
     if (next === this.state) return;
     this.state = next;
@@ -233,7 +282,7 @@ export default class Worklist extends View {
         chip: this.over,
         font,
         onClick: () => run("space.select", { id: space.id }),
-        onMenu: () => openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: space.id } } }),
+        onMenu: () => openOverlay({ mod: "worklist-menu", kind: "popup", width: 180, height: 160, props: { mode: "space", spaceId: space.id, spaceName: title.text } }),
       }))
       .when(kids.length > 0, (el) => el.child(agentsBox(t, color, kids)));
   }
@@ -265,6 +314,7 @@ export default class Worklist extends View {
 
   render() {
     const t = theme();
+    if (this.loaded) this.takeAction();
     if (this.loaded && this.backfilled) {
       const sp = spaces(), ag = agents(), ts = terminals(), f = focused();
       const turns = Object.fromEntries(ts.filter((x) => typeof x.turn === "number").map((x) => [x.address, x.turn]));
@@ -272,6 +322,7 @@ export default class Worklist extends View {
       if (next !== this.state) { this.state = next; this.dirty = true; }
     }
     const rows = this.rows();
+    const removed = this.removedRows();
     setAgentOrder(rows.flatMap((r) => r.agents.shown.map((a) => a.address)));
     const font = typeof settings().font_family === "string" ? settings().font_family : null;
     const now = Date.now();
@@ -295,10 +346,28 @@ export default class Worklist extends View {
     return root
       .when(Boolean(hot), (el) => el.child(hot))
       .child(header(t, {
+        removedEl: removedChip(t, {
+          count: removed.length,
+          open: this.removedOpen,
+          onToggle: (cx) => { this.removedOpen = !this.removedOpen; cx.notify(); },
+        }),
         sort: this.state.sort,
         onSort: (cx) => this.mutate(setSort(this.state, this.state.sort === "touched" ? "created" : "touched"), cx),
       }))
       .child(v_flex().id("wl-list").h(TALL).min_h(0).flex_shrink(1).pb(10).overflow_y_scrollbar()
-        .children(rows.map((r) => this.group(t, r, font, now))));
+        .children(rows.map((r) => this.group(t, r, font, now)))
+        .when(this.removedOpen && removed.length > 0, (el) => el.children(removed.map((r) =>
+          removedRow(t, {
+            id: r.space.id,
+            text: r.title.text,
+            dim: r.title.dim,
+            tooltip: r.title.tooltip,
+            daysLeft: r.daysLeft,
+            color: r.color,
+            font,
+            onRestore: (cx) => this.mutate(restore(this.state, r.space.id), cx),
+            onMenu: () => openOverlay({ mod: "worklist-menu", kind: "popup", width: 180, height: 120,
+              props: { mode: "removed", spaceId: r.space.id, spaceName: r.title.text } }),
+          })))));
   }
 }
