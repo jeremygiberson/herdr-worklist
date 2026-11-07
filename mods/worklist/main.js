@@ -43,6 +43,12 @@ const TALL = 4000;
 
 const path = () => `${appHome()}/${FILE}`;
 
+const ctxColor = (t, pct) => {
+  if (pct == null) return null;
+  const c = contextColor(pct);
+  return c === "green" ? t.ansi2 : c === "amber" ? t.warning : t.blocked;
+};
+
 export default class Worklist extends View {
   init(_props, cx) {
     this.state = initial();
@@ -298,6 +304,28 @@ export default class Worklist extends View {
     cx.notify();
   }
 
+  // Detail fields for an agent row.
+  detailProps(t, address) {
+    const d = this.details.get(address);
+    return { model: d?.model ?? null, effort: d?.effort ?? null, contextPct: d?.context ?? null,
+      contextColor: ctxColor(t, d?.context), bgCmds: 0 };
+  }
+
+  // Context and status text for a hot card.
+  cardDetail(t, kind, address) {
+    const d = this.details.get(address);
+    const p = d?.pendingTool;
+    let statusText = null;
+    if (kind === "blocked" && p?.name === "AskUserQuestion") {
+      statusText = "Asks — " + (p.input?.questions?.[0]?.question || "").slice(0, 120);
+    } else if (kind === "blocked" && p) {
+      statusText = "Blocked — wants to run " + p.name + ": " + (p.input?.description || p.input?.command || "").slice(0, 80);
+    } else if (kind === "done" && d?.lastMessage) {
+      statusText = "Done — " + d.lastMessage;
+    }
+    return { contextPct: d?.context ?? null, contextColor: ctxColor(t, d?.context), statusText };
+  }
+
   // One space: its title row, then its agents on the faint bar.
   group(t, r, font, now) {
     const { space, title, color } = r;
@@ -316,6 +344,7 @@ export default class Worklist extends View {
         age: seen ? duration(now - seen.at) : null,
         program: a.program,
         subs: subs.length,
+        ...this.detailProps(t, a.address),
         onClick: () => run("pane.focus", { pane: a.pane }),
         onSubs: (cx) => this.mutate(toggle(this.state, "subsShut", a.address), cx),
       }));
@@ -373,6 +402,7 @@ export default class Worklist extends View {
         age: seen ? duration(now - seen.at) : null,
         program: a.program,
         subs: subs.length,
+        ...this.detailProps(t, a.address),
         onClick: () => run("space.select", { id: space.id }),
         onSubs: (cx) => this.mutate(toggle(this.state, "subsShut", a.address), cx),
       }));
@@ -422,6 +452,7 @@ export default class Worklist extends View {
         program: a.program,
         pane: a.pane,
         font,
+        ...this.cardDetail(t, c.kind, a.address),
         onOpen: () => run("pane.focus", { pane: a.pane }),
         onDismiss: (cx) => this.mutate(dismiss(this.state, c.address), cx),
       }];

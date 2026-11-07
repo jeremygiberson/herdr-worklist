@@ -127,14 +127,16 @@ export function hotCard(t, card) {
     .when(card.chip, (el) => el.child(projectChip(t, { ...card, under: t.surface, back: t.surface, right: 28 })));
   const line2 = h_flex().h(16).flex_none().gap(6).items_center().mt(3).mb(6).text_size(12).text_color(t.muted)
     .when(Boolean(pic), (el) => el.child(pic))
-    .child(div().min_w(0).truncate().child(card.label));
+    .child(div().min_w(0).truncate().child(card.label))
+    .when(card.contextPct != null, (el) => el.child(
+      div().flex_none().text_color(card.contextColor ?? t.muted).child(`· ${card.contextPct}%`)));
   const icon = done
     ? mark(t, "done")
     : h_flex().size(14).flex_none().items_center().justify_center().bg(sev + "40")
       .text_size(10).font_bold().text_color(sev).child("!");
   const block = h_flex().h(26).flex_none().gap(7).items_center().px(8).bg(sev + "26").text_size(12)
     .child(icon)
-    .child(div().flex_1().min_w(0).font_bold().text_color(sev).child(done ? "Done" : "Blocked"))
+    .child(div().flex_1().min_w(0).font_bold().truncate().text_color(sev).child(card.statusText ?? (done ? "Done" : "Blocked")))
     .when(done, (el) => el.child(div().id(`dismiss-${card.address}`).flex_none().px(7).py(1)
       .border(1).border_color(sev + "59").text_size(11).text_color(t.muted)
       .cursor_pointer().hover((s) => s.bg(sev + "26").text_color(t.foreground))
@@ -177,12 +179,18 @@ export function agentRow(t, row) {
     .child(mark(t, row.status))
     .child(div().flex_1().min_w(0).truncate().text_color(row.idle ? t.muted : t.foreground).child(row.label))
     .when(Boolean(row.age), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(row.age)));
+  const parts = [row.model, row.effort].filter(Boolean);
+  if (row.contextPct != null) parts.push(`${row.contextPct}%`);
+  const detailText = parts.length ? parts.join(" · ") : row.program?.name ?? "";
+  const hotCtx = row.contextColor === t.warning || row.contextColor === t.blocked;
+  const bg = row.bgCmds > 0;
+  const countText = row.subs > 0 && bg ? `⑂ ${row.subs}  ›_ ${row.bgCmds}` : bg ? `›_ ${row.bgCmds}` : `⑂ ${row.subs}`;
   const line2 = h_flex().gap(6).items_center().pl(25).pr(6).pb(2).text_size(11).text_color(t.dim)
     .when(Boolean(pic), (el) => el.child(pic))
-    .child(div().min_w(0).truncate().child(row.program?.name ?? ""))
+    .child(div().min_w(0).truncate().text_color(hotCtx ? row.contextColor : t.dim).child(detailText))
     .child(div().flex_1())
-    .when(row.subs > 0, (el) => el.child(
-      chip(t, `subs-${row.address}`, `⑂ ${row.subs}`).text_size(10.5).px(5)
+    .when(row.subs > 0 || bg, (el) => el.child(
+      chip(t, `subs-${row.address}`, countText).text_size(10.5).px(5)
         .on_click((_e, cx) => { cx.stop_propagation(); row.onSubs(cx); })));
   return v_flex().id(`ag-${row.address}`).flex_none().cursor_pointer().hover((s) => s.bg(t.hover))
     .on_click((_e, cx) => row.onClick(cx))
