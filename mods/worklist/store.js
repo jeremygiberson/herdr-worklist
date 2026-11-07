@@ -28,6 +28,7 @@ export function normalize(raw) {
     idleOpen: entries(raw.idleOpen, (v) => v === true),
     subsShut: entries(raw.subsShut, (v) => v === true),
     gone: entries(raw.gone, num),
+    removed: entries(raw.removed, num),
   };
 }
 

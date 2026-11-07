@@ -1,9 +1,10 @@
 // Pure state reducer for the worklist mod. No host imports.
 
 export const STALE = 30 * 86_400_000;
+export const EXPIRY = 7 * 86_400_000;
 
 export function initial() {
-  return { v: 1, sort: "touched", created: {}, touched: {}, shown: null, seen: {}, done: {}, idleOpen: {}, subsShut: {}, gone: {} };
+  return { v: 1, sort: "touched", created: {}, touched: {}, shown: null, seen: {}, done: {}, idleOpen: {}, subsShut: {}, gone: {}, removed: {} };
 }
 
 const sameStatus = (a, b) => (a === "done" ? "idle" : a) === (b === "done" ? "idle" : b);
@@ -51,6 +52,7 @@ export function observe(state, snap, now) {
     d.scalar("shown", snap.shown);
     d.set("touched", snap.shown, now);
   }
+  if (snap.shown) d.del("removed", snap.shown);
 
   const addresses = new Set();
   for (const agent of snap.agents) {
@@ -58,6 +60,7 @@ export function observe(state, snap, now) {
     addresses.add(address);
     const prev = d.next.seen[address];
     const turn = snap.turns[address] ?? prev?.turn ?? 0;
+    if (prev && (turn > prev.turn || !sameStatus(prev.status, status))) d.del("removed", space);
     if (prev && turn > prev.turn) {
       d.set("touched", space, now);
       d.del("done", address);
@@ -86,6 +89,8 @@ export function observe(state, snap, now) {
   track(spaceKeys, spaceIds, spaceIdsKnown);
   if (snap.agents.length > 0) track(agentKeys, addresses, agentIds);
 
+  for (const id of Object.keys(d.next.removed)) if (!spaceIds.has(id)) d.del("removed", id);
+
   return d.changed ? d.next : state;
 }
 
@@ -110,8 +115,29 @@ export function toggle(state, key, id) {
 const sortKey = (state, id) =>
   (state.sort === "created" ? state.created[id] : state.touched[id] ?? state.created[id]) ?? 0;
 
+export function softRemove(state, id, now) {
+  return { ...state, removed: { ...state.removed, [id]: now }, shown: state.shown === id ? null : state.shown };
+}
+
+export function restore(state, id) {
+  if (!(id in state.removed)) return state;
+  const removed = { ...state.removed };
+  delete removed[id];
+  return { ...state, removed };
+}
+
+export function expiredRemovals(state, now) {
+  return Object.entries(state.removed).filter(([, at]) => now - at > EXPIRY).map(([id]) => id);
+}
+
+export function splitSpaces(spaces, state) {
+  const gone = new Set(Object.keys(state.removed));
+  return { active: orderSpaces(spaces, state), removed: spaces.filter((s) => gone.has(s.id)) };
+}
+
 export function orderSpaces(spaces, state) {
   return spaces
+    .filter((s) => !(s.id in state.removed))
     .map((space, i) => ({ space, i, k: sortKey(state, space.id) }))
     .sort((x, y) => y.k - x.k || x.i - y.i)
     .map((x) => x.space);

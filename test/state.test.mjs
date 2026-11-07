@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initial, observe, dismiss, setSort, toggle, orderSpaces, ageOf, hotCards, STALE } from "../mods/worklist/state.js";
+import { initial, observe, dismiss, setSort, toggle, orderSpaces, ageOf, hotCards, STALE, EXPIRY, softRemove, restore, expiredRemovals, splitSpaces } from "../mods/worklist/state.js";
 
 const snap = (o = {}) => ({ spaces: [{ id: "a" }, { id: "b" }], agents: [], turns: {}, shown: "a", ...o });
 const ag = (address, space, status) => ({ address, space, status });
@@ -117,4 +117,60 @@ test("toggle flips a flag", () => {
   let s = toggle(initial(), "idleOpen", "a");
   assert.equal(s.idleOpen.a, true);
   assert.equal(toggle(s, "idleOpen", "a").idleOpen.a, undefined);
+});
+
+test("softRemove adds to removed; restore removes", () => {
+  let s = softRemove(initial(), "a", 5000);
+  assert.equal(s.removed.a, 5000);
+  s = restore(s, "a");
+  assert.equal(s.removed.a, undefined);
+  assert.equal(restore(s, "z"), s);
+});
+test("softRemove of the shown space clears shown", () => {
+  const s = softRemove({ ...initial(), shown: "a" }, "a", 5000);
+  assert.equal(s.shown, null);
+  assert.equal(s.removed.a, 5000);
+});
+test("observe auto-restores a removed space when it becomes shown", () => {
+  let s = observe(initial(), snap(), 1000);
+  s = softRemove(s, "a", 2000);
+  assert.ok(s.removed.a);
+  s = observe(s, snap({ shown: "a" }), 3000);
+  assert.equal(s.removed.a, undefined);
+});
+test("observe auto-restores a removed space when an agent's turn rises", () => {
+  let s = observe(initial(), snap({ agents: [ag("t1", "a", "idle")], turns: { t1: 1 } }), 1000);
+  s = softRemove(s, "a", 2000);
+  s = observe(s, snap({ agents: [ag("t1", "a", "working")], turns: { t1: 2 } }), 3000);
+  assert.equal(s.removed.a, undefined);
+});
+test("observe auto-restores a removed space when an agent's status changes", () => {
+  let s = observe(initial(), snap({ agents: [ag("t1", "a", "idle")], turns: { t1: 1 } }), 1000);
+  s = softRemove(s, "a", 2000);
+  s = observe(s, snap({ agents: [ag("t1", "a", "working")], turns: { t1: 1 } }), 3000);
+  assert.equal(s.removed.a, undefined);
+});
+test("observe cleans removed entries for spaces no longer in Herdr", () => {
+  let s = observe(initial(), snap(), 1000);
+  s = softRemove(s, "b", 2000);
+  s = observe(s, snap({ spaces: [{ id: "a" }] }), 3000);
+  assert.equal(s.removed.b, undefined);
+});
+test("expiredRemovals returns IDs past 7 days", () => {
+  const s = { ...initial(), removed: { a: 1000, b: 5000 } };
+  assert.deepEqual(expiredRemovals(s, 1000 + EXPIRY - 1), []);
+  assert.deepEqual(expiredRemovals(s, 1000 + EXPIRY + 1), ["a"]);
+  assert.deepEqual(expiredRemovals(s, 5000 + EXPIRY + 1).sort(), ["a", "b"]);
+});
+test("splitSpaces separates active from removed", () => {
+  const sp = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  const s = { ...initial(), created: { a: 100, b: 200, c: 300 }, removed: { b: 9000 } };
+  const { active, removed } = splitSpaces(sp, s);
+  assert.deepEqual(active.map((x) => x.id), ["c", "a"]);
+  assert.deepEqual(removed.map((x) => x.id), ["b"]);
+});
+test("orderSpaces excludes removed spaces", () => {
+  const sp = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  const s = { ...initial(), created: { a: 100, b: 200, c: 300 }, removed: { b: 9000 } };
+  assert.deepEqual(orderSpaces(sp, s).map((x) => x.id), ["c", "a"]);
 });
