@@ -319,7 +319,8 @@ export default class Worklist extends View {
     if (kind === "blocked" && p?.name === "AskUserQuestion") {
       statusText = "Asks — " + (p.input?.questions?.[0]?.question || "").slice(0, 120);
     } else if (kind === "blocked" && p) {
-      statusText = "Blocked — wants to run " + p.name + ": " + (p.input?.description || p.input?.command || "").slice(0, 80);
+      const detail = (p.input?.description || p.input?.command || "").slice(0, 120);
+      statusText = detail ? "Blocked — wants to run " + p.name + ": " + detail : "Blocked — wants to run " + p.name;
     } else if (kind === "done" && d?.lastMessage) {
       statusText = "Done — " + d.lastMessage;
     }
@@ -434,7 +435,7 @@ export default class Worklist extends View {
   }
 
   // The hot cards, each joined to its agent and to its space's row.
-  hot(rows, removed, font, now) {
+  hot(t, rows, removed, font, now) {
     const byAddress = new Map(agents().map((a) => [a.address, a]));
     const bySpace = new Map([...rows, ...removed].map((r) => [r.space.id, r]));
     return hotCards(this.state, [...byAddress.values()]).flatMap((c) => {
@@ -487,11 +488,11 @@ export default class Worklist extends View {
         tooltip: r.title.text,
         onClick: () => run("space.select", { id: r.space.id }),
       }));
-      return root.child(v_flex().id("wl-rail").h(TALL).min_h(0).flex_shrink(1).overflow_y_scrollbar().child(rail(t, railRows, this.hot(rows, removed, font, now).length)));
+      return root.child(v_flex().id("wl-rail").h(TALL).min_h(0).flex_shrink(1).overflow_y_scrollbar().child(rail(t, railRows, this.hot(t, rows, removed, font, now).length)));
     }
     // At most 45% of the sidebar, so the space list never leaves the screen.
     const cap = this.size ? Math.floor(0.45 * this.size.height) : undefined;
-    const hot = hotSection(t, this.hot(rows, removed, font, now), { over: this.over, maxHeight: cap });
+    const hot = hotSection(t, this.hot(t, rows, removed, font, now), { over: this.over, maxHeight: cap });
     return root
       .when(Boolean(hot), (el) => el.child(hot))
       .child(header(t, {
