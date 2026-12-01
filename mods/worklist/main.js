@@ -3,7 +3,7 @@
 // the drawing in ui.js.
 
 import { View } from "gpui-kit";
-import { v_flex } from "gpui-base";
+import { v_flex, ScrollHandle } from "gpui-base";
 import {
   spaces, agents, terminals, panes, focused, layout, theme, settings, run, openOverlay, setAgentOrder,
   exec, hc, home, shared, setShared, appHome, readTextFile, writeTextFile,
@@ -67,6 +67,8 @@ export default class Worklist extends View {
     this.removedOpen = false;
     this.pendingAway = null; // a space just soft-removed that Herdr may still report as shown
     this.pendingAwayAt = 0;
+    this.scroll = ScrollHandle.new();
+    this.lastShownSpace = null;
     cx.spawn(async (cx) => {
       this.state = await load(async (file) => {
         const text = await readTextFile(`${appHome()}/${file}`);
@@ -149,9 +151,17 @@ export default class Worklist extends View {
     const session = JSON.parse(await readTextFile(`${home()}/.claude/sessions/${pid}.json`));
     if (!session?.sessionId || !session?.cwd) return null;
     const folder = session.cwd.replace(/[^a-zA-Z0-9]/g, "-");
-    const t = await exec("tail", ["-c", "65536", `${home()}/.claude/projects/${folder}/${session.sessionId}.jsonl`]);
-    if (t.code !== 0) return null;
-    return parseConversation(t.stdout);
+    const filePath = `${home()}/.claude/projects/${folder}/${session.sessionId}.jsonl`;
+    let text;
+    try {
+      text = await readTextFile(filePath);
+    } catch {}
+    if (!text) {
+      const c = await exec("cat", [filePath], { timeout: 10000 });
+      if (c.code !== 0) return null;
+      text = c.stdout;
+    }
+    return parseConversation(text);
   }
 
   // Compare-and-write against the text last seen; if the file changed underneath, re-read once and retry.
@@ -308,7 +318,8 @@ export default class Worklist extends View {
   detailProps(t, address) {
     const d = this.details.get(address);
     return { model: d?.model ?? null, effort: d?.effort ?? null, contextPct: d?.context ?? null,
-      contextColor: ctxColor(t, d?.context), windowSize: d?.windowSize ?? null, bgCmds: 0 };
+      contextColor: ctxColor(t, d?.context), windowSize: d?.windowSize ?? null, bgCmds: 0,
+      flow: d?.flow ?? null };
   }
 
   // Context and status text for a hot card.
@@ -332,20 +343,23 @@ export default class Worklist extends View {
     const { space, title, color } = r;
     const st = this.state;
     const tabs = new Map((space.tabs ?? []).map((c) => [c.id, c]));
+    const f = focused();
     const kids = [];
     for (const a of r.agents.shown) {
       const subs = r.subs[a.address];
       const seen = st.seen[a.address];
       const status = a.address in st.done || a.status === "done" ? "done" : a.status;
+      const detail = this.detailProps(t, a.address);
       kids.push(agentRow(t, {
         address: a.address,
         status,
-        label: agentLabel(a, tabs.get(a.tab)),
+        label: detail.flow?.opening || agentLabel(a, tabs.get(a.tab)),
         idle: status === "idle",
+        focused: a.address === f?.terminal,
         age: seen ? duration(now - seen.at) : null,
         program: a.program,
         subs: subs.length,
-        ...this.detailProps(t, a.address),
+        ...detail,
         onClick: () => run("pane.focus", { pane: a.pane }),
         onSubs: (cx) => this.mutate(toggle(this.state, "subsShut", a.address), cx),
       }));
@@ -382,7 +396,7 @@ export default class Worklist extends View {
         onClick: () => run("space.select", { id: space.id }),
         onMenu: () => openOverlay({ mod: "worklist-menu", kind: "popup", width: 180, height: 160, props: { mode: "space", spaceId: space.id, spaceName: title.text } }),
       }))
-      .when(kids.length > 0, (el) => el.child(agentsBox(t, color, kids)));
+      .when(kids.length > 0, (el) => el.child(agentsBox(t, color, space.active, kids)));
   }
 
   // A removed space: its dimmed title row, then its agents.
@@ -395,15 +409,16 @@ export default class Worklist extends View {
       const subs = r.subs[a.address];
       const seen = st.seen[a.address];
       const status = a.address in st.done || a.status === "done" ? "done" : a.status;
+      const detail = this.detailProps(t, a.address);
       kids.push(agentRow(t, {
         address: a.address,
         status,
-        label: agentLabel(a, tabs.get(a.tab)),
+        label: detail.flow?.opening || agentLabel(a, tabs.get(a.tab)),
         idle: true,
         age: seen ? duration(now - seen.at) : null,
         program: a.program,
         subs: subs.length,
-        ...this.detailProps(t, a.address),
+        ...detail,
         onClick: () => run("space.select", { id: space.id }),
         onSubs: (cx) => this.mutate(toggle(this.state, "subsShut", a.address), cx),
       }));
@@ -431,7 +446,7 @@ export default class Worklist extends View {
         onMenu: () => openOverlay({ mod: "worklist-menu", kind: "popup", width: 180, height: 120,
           props: { mode: "removed", spaceId: r.space.id, spaceName: r.title.text } }),
       }))
-      .when(kids.length > 0, (el) => el.child(agentsBox(t, color, kids)));
+      .when(kids.length > 0, (el) => el.child(agentsBox(t, color, false, kids)));
   }
 
   // The hot cards, each joined to its agent and to its space's row.
@@ -443,13 +458,14 @@ export default class Worklist extends View {
       const r = a && bySpace.get(a.space);
       if (!r) return [];
       const tab = (r.space.tabs ?? []).find((x) => x.id === a.tab);
+      const detail = this.details.get(a.address);
       return [{
         ...c,
         age: duration(now - c.at),
         title: r.title,
         project: r.project,
         color: r.color,
-        label: agentLabel(a, tab),
+        label: detail?.flow?.opening || agentLabel(a, tab),
         program: a.program,
         pane: a.pane,
         font,
@@ -493,7 +509,7 @@ export default class Worklist extends View {
     // At most 45% of the sidebar, so the space list never leaves the screen.
     const cap = this.size ? Math.floor(0.45 * this.size.height) : undefined;
     const hot = hotSection(t, this.hot(t, rows, removed, font, now), { over: this.over, maxHeight: cap });
-    return root
+    root
       .when(Boolean(hot), (el) => el.child(hot))
       .child(header(t, {
         removedEl: removedChip(t, {
@@ -504,10 +520,24 @@ export default class Worklist extends View {
         sort: this.state.sort,
         onSort: (cx) => this.mutate(setSort(this.state, this.state.sort === "touched" ? "created" : "touched"), cx),
       }))
-      .child(v_flex().id("wl-list").h(TALL).min_h(0).flex_shrink(1).pb(10).overflow_y_scrollbar()
+      .child(v_flex().id("wl-list").flex_1().min_h(0).pb(10).overflow_y_scrollbar()
+        .track_scroll(this.scroll)
+        .on_size_change((_size, cx) => { if (this.scrollTarget >= 0) { this.scroll.scroll_to_item(this.scrollTarget); cx.notify(); } })
         .children([
           ...(this.removedOpen && removed.length > 0 ? removed.map((r) => this.removedGroup(t, r, font, now)) : []),
           ...rows.map((r) => this.group(t, r, font, now)),
         ]));
+    const activeIdx = rows.findIndex((r) => r.space.active);
+    const activeId = activeIdx >= 0 ? rows[activeIdx].space.id : null;
+    const removedCount = (this.removedOpen && removed.length > 0) ? removed.length : 0;
+    this.scrollTarget = activeIdx >= 0 ? removedCount + activeIdx : -1;
+    if (activeId && activeId !== this.lastShownSpace) {
+      this.lastShownSpace = activeId;
+      this.scrollUntil = Date.now() + 4000;
+    }
+    if (this.scrollTarget >= 0 && Date.now() < (this.scrollUntil ?? 0)) {
+      this.scroll.scroll_to_item(this.scrollTarget);
+    }
+    return root;
   }
 }

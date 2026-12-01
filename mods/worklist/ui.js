@@ -75,8 +75,9 @@ export function titleRow(t, row) {
     .tooltip(row.tooltip)
     .when(Boolean(row.font), (el) => el.font_family(row.font))
     .child(row.text);
-  return h_flex().id(`sp-${row.id}`).relative().h(28).flex_none().pl(13).pr(10).gap(6).items_center()
-    .border_l(1).border_color(row.color)
+  return h_flex().id(`sp-${row.id}`).relative().h(28).flex_none().pr(10).gap(6).items_center()
+    .pl(row.selected ? 12 : 13)
+    .border_l(row.selected ? 2 : 1).border_color(row.color)
     .when(row.selected, (el) => el.bg(t.selected))
     .when(!row.selected, (el) => el.hover((s) => s.bg(t.hover)))
     .cursor_pointer()
@@ -167,12 +168,49 @@ export function hotSection(t, cards, { over, maxHeight }) {
 }
 
 // The faint continuation of the project bar, holding the agent rows.
-export function agentsBox(t, color, children) {
-  return v_flex().flex_none().pl(13).pt(2).pb(6).border_l(1).border_color(color + "4d").children(children);
+// When the space is selected/active, the bar uses the full project colour.
+export function agentsBox(t, color, selected, children) {
+  return v_flex().flex_none().pt(2).pb(6)
+    .pl(selected ? 12 : 13)
+    .border_l(selected ? 2 : 1)
+    .border_color(selected ? color : color + "4d")
+    .children(children);
+}
+
+// A single excerpt line: a marker character and truncated text.
+function excerptLine(t, id, marker, text) {
+  return h_flex().id(id).flex_none().gap(4).items_start()
+    .child(div().flex_none().w(12).text_color(t.dim).child(marker))
+    .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(text));
+}
+
+// The conversation excerpt under an agent row: gap, last human message, then following agent response.
+function conversationExcerpt(t, address, flow) {
+  if (!flow || (!flow.lastHuman && !flow.followingAgent)) return null;
+  const kids = [];
+  if (flow.turnsBetween > 0) {
+    const s = flow.turnsBetween !== 1 ? "s" : "";
+    kids.push(div().id(`ex-g-${address}`).flex_none().pl(16).text_size(10).text_color(t.dim).child(`··· ${flow.turnsBetween} earlier turn${s}`));
+  }
+  if (flow.lastHuman && !flow.isSingle) {
+    kids.push(excerptLine(t, `ex-h-${address}`, "↵", flow.lastHuman));
+  }
+  if (flow.followingAgent) {
+    if (flow.omittedAgentCount > 0) {
+      kids.push(div().id(`ex-om-${address}`).flex_none().pl(16).text_size(10).text_color(t.dim).child(`··· ${flow.omittedAgentCount} omitted`));
+    }
+    kids.push(
+      h_flex().id(`ex-a-${address}`).flex_none().gap(4).items_start().ml(2).pl(8).border_l(2).border_color(t.dim + "59")
+        .child(div().flex_none().text_size(10).text_color(t.dim).child("claude"))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(flow.followingAgent))
+    );
+  }
+  if (kids.length === 0) return null;
+  return v_flex().flex_none().pl(25).pr(6).pb(2).gap(1).text_size(11).children(kids);
 }
 
 // An agent: mark, name, age; then its program and the sub-agent count.
-// row: { address, status, label, idle, age, program, subs, onClick, onSubs }
+// row: { address, status, label, idle, age, program, subs, flow, onClick, onSubs }
 export function agentRow(t, row) {
   const pic = programIcon(row.program, 13, t.muted);
   const line1 = h_flex().gap(7).items_center().px(6).py(2)
@@ -193,9 +231,13 @@ export function agentRow(t, row) {
     .when(row.subs > 0 || bg, (el) => el.child(
       chip(t, `subs-${row.address}`, countText).text_size(10.5).px(5)
         .on_click((_e, cx) => { cx.stop_propagation(); row.onSubs(cx); })));
-  return v_flex().id(`ag-${row.address}`).flex_none().cursor_pointer().hover((s) => s.bg(t.hover))
+  const excerpt = conversationExcerpt(t, row.address, row.flow);
+  return v_flex().id(`ag-${row.address}`).flex_none().cursor_pointer()
+    .when(row.focused, (el) => el.bg(t.hover))
+    .hover((s) => s.bg(t.hover))
     .on_click((_e, cx) => row.onClick(cx))
-    .child(line1).child(line2);
+    .child(line1).child(line2)
+    .when(Boolean(excerpt), (el) => el.child(excerpt));
 }
 
 // Something an agent started, on a thin rail under it.
